@@ -24,45 +24,46 @@ permissions:
 
 jobs:
   install-native:
+    name: Native Install Smoke and Coverage
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
     strategy:
+      # One broken platform must not cancel the other platform.
       fail-fast: false
       matrix:
-        # Windows is excluded today: upstream `esaxx-rs` (transitively from
-        # `tokenizers`) and `ort-sys` (onnxruntime via `fastembed`) link
-        # with conflicting MSVC C runtime libraries (/MT vs /MD), so the
-        # Rust extension cannot build for `win_amd64` until the upstream
-        # CRT conflict is resolved. Re-add `windows-latest` once the wheel
-        # builds cleanly there. Match init-native-e2e.yml so this workflow
-        # doesn't fail during setup before the install smoke tests run.
+        # Windows is intentionally excluded: the upstream Rust extension's
+        # runtime-library link conflict fails the setup stage first.
         os: [ubuntu-latest, macos-latest]
-
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup
+      - name: Set up Headroom end-to-end environment
         uses: ./.github/actions/headroom-e2e-setup
         with:
           install-mode: deps-only-proxy
           python-version: "3.11"
 
-      - name: Install pytest
+      - name: Install test and coverage tools
         shell: bash
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install --retries 10 --timeout 60 pytest pytest-cov
+          python -m pip install pytest pytest-cov
 
-      - name: Run install native smoke tests
+      - name: Run install CLI and path tests with coverage
         shell: bash
         run: |
-          pytest tests/test_cli/test_install_cli.py tests/test_install/test_paths.py --cov=headroom --cov-report=xml:coverage-install-native.xml --cov-report=term-missing -q
+          python -m pytest \
+            tests/test_cli/test_install_cli.py \
+            tests/test_install/test_paths.py \
+            --cov=headroom \
+            --cov-report=xml \
+            --cov-report=term-missing
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac
+        if: ${{ success() }}
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
-          files: ./coverage-install-native.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
           flags: install-native
           name: install-native-${{ matrix.os }}
-          token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false

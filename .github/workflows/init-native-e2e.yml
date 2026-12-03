@@ -34,107 +34,51 @@ on:
 
 jobs:
   init-native:
+    name: Cross-Platform Initialization Smoke
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
     strategy:
+      # One broken target/platform must not cancel the other combinations.
       fail-fast: false
       matrix:
-        # Windows is excluded today: upstream `esaxx-rs` (transitively from
-        # `tokenizers`) and `ort-sys` (onnxruntime via `fastembed`) link
-        # with conflicting MSVC C runtime libraries (/MT vs /MD), so the
-        # Rust extension cannot build for `win_amd64` until the upstream
-        # CRT conflict is resolved. Re-add `windows-latest` once the wheel
-        # builds cleanly there. Tracked in the project plan; not a blocker
-        # for headroom-ai installs on Linux + macOS.
         os: [ubuntu-latest, macos-latest]
-        target: [claude, codex, copilot, openclaw]
-        exclude:
-          # openclaw delegates to ``headroom wrap openclaw`` which needs a
-          # running OpenClaw CLI; it can't be shimmed cheaply, so it's
-          # covered by the bundled Docker e2e instead.
-          - target: openclaw
-
+        target: [claude, codex, copilot]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup (shim=${{ matrix.target }})
+      - name: Set up Headroom end-to-end environment
         uses: ./.github/actions/headroom-e2e-setup
         with:
           install-mode: deps-only-proxy
           python-version: "3.11"
           shim-target: ${{ matrix.target }}
 
-      - name: Verify shim is on PATH (POSIX)
-        if: runner.os != 'Windows'
+      - name: Verify ${{ matrix.target }} stand-in is on PATH
+        shell: bash
+        run: command -v "${{ matrix.target }}"
+
+      - name: Initialize Headroom globally for ${{ matrix.target }}
+        shell: bash
+        run: headroom init -g "${{ matrix.target }}"
+
+      - name: Verify Claude settings
+        if: ${{ matrix.target == 'claude' }}
         shell: bash
         run: |
-          which "${{ matrix.target }}"
+          test -f "$HOME/.claude/settings.json"
+          grep -q "ANTHROPIC_BASE_URL" "$HOME/.claude/settings.json"
 
-      - name: Verify shim is on PATH (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # On Windows the shim is ``<target>.cmd``; Get-Command resolves via
-          # PATHEXT (same as Python's ``shutil.which`` used by headroom init).
-          # Git Bash's ``which`` cannot find ``.cmd`` shims, so we use pwsh.
-          $cmd = Get-Command "${{ matrix.target }}" -ErrorAction Stop
-          Write-Output $cmd.Source
-
-      - name: Run headroom init -g ${{ matrix.target }}
+      - name: Verify Codex configuration
+        if: ${{ matrix.target == 'codex' }}
         shell: bash
         run: |
-          set -euo pipefail
-          headroom init -g "${{ matrix.target }}"
+          test -f "$HOME/.codex/config.toml"
+          test -f "$HOME/.codex/hooks.json"
+          grep -q "Headroom" "$HOME/.codex/config.toml"
 
-      - name: Assert settings file (POSIX)
-        if: runner.os != 'Windows'
+      - name: Verify Copilot configuration
+        if: ${{ matrix.target == 'copilot' }}
         shell: bash
         run: |
-          set -euo pipefail
-          case "${{ matrix.target }}" in
-            claude)
-              test -f "$HOME/.claude/settings.json"
-              grep -q "ANTHROPIC_BASE_URL" "$HOME/.claude/settings.json"
-              ;;
-            codex)
-              test -f "$HOME/.codex/config.toml"
-              test -f "$HOME/.codex/hooks.json"
-              grep -q "headroom" "$HOME/.codex/config.toml"
-              ;;
-            copilot)
-              test -f "$HOME/.copilot/config.json"
-              grep -q "SessionStart" "$HOME/.copilot/config.json"
-              ;;
-          esac
-
-      - name: Assert settings file (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $home_ = $env:USERPROFILE
-          switch ("${{ matrix.target }}") {
-            "claude" {
-              $p = Join-Path $home_ ".claude\settings.json"
-              if (-not (Test-Path $p)) { throw "Missing $p" }
-              if (-not ((Get-Content $p -Raw) -match "ANTHROPIC_BASE_URL")) {
-                throw "settings.json missing ANTHROPIC_BASE_URL"
-              }
-            }
-            "codex" {
-              $c = Join-Path $home_ ".codex\config.toml"
-              $h = Join-Path $home_ ".codex\hooks.json"
-              if (-not (Test-Path $c)) { throw "Missing $c" }
-              if (-not (Test-Path $h)) { throw "Missing $h" }
-              if (-not ((Get-Content $c -Raw) -match "headroom")) {
-                throw "config.toml missing headroom provider"
-              }
-            }
-            "copilot" {
-              $p = Join-Path $home_ ".copilot\config.json"
-              if (-not (Test-Path $p)) { throw "Missing $p" }
-              if (-not ((Get-Content $p -Raw) -match "SessionStart")) {
-                throw "copilot config missing SessionStart hooks"
-              }
-            }
-          }
+          test -f "$HOME/.copilot/config.json"
+          grep -q "SessionStart" "$HOME/.copilot/config.json"
