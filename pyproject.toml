@@ -76,7 +76,7 @@ proxy = [
     # LiteLLM provider backends (e.g. openrouter) expect orjson at runtime but
     # litellm only declares it under its own [proxy] extra (GH #2056).
     "orjson>=3.9.14; platform_python_implementation != 'PyPy'",
-    "httpx[http2]>=0.24.0",
+    "httpx[http2]>=0.29.0",
     "openai>=2.14.0",             # OpenAI API format support
     "mcp>=1.28.1,<2.0.0",         # MCP server (headroom_compress, retrieve, stats)
     "magika>=0.6.0",              # ML content detection for ContentRouter
@@ -226,7 +226,7 @@ autogen = [
 # MCP server for Claude Code integration
 mcp = [
     "mcp>=1.28.1,<2.0.0",
-    "httpx>=0.24.0",
+    "httpx>=0.29.0",
     "starlette>=0.27.0",
     "uvicorn>=0.23.0,<1.0",
 ]
@@ -278,7 +278,7 @@ dev = [
     "litellm>=1.86.2,<2.0; python_version < '3.14'",  # see core deps note (GH #956)
     "fastapi>=0.100.0",
     "uvicorn>=0.23.0,<1.0",
-    "httpx[http2]>=0.24.0",
+    "httpx[http2]>=0.29.0",
     "websockets>=13.0",
     "opentelemetry-sdk>=1.24.0",
     "opentelemetry-exporter-otlp-proto-http>=1.24.0",
