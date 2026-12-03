@@ -213,7 +213,7 @@ agno = [
 ]
 # AWS Strands Agents SDK integration
 strands = [
-    "strands-agents>=0.1.0",
+    "strands-agents>=1.68.0",
 ]
 # CrewAI agent framework integration
 crewai = [
